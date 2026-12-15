@@ -8,6 +8,20 @@ It demonstrates how API traffic is distributed across healthy backend instances,
 
 ---
 
+## Why I Built LoadFlow
+
+Equal request counts do not necessarily mean equal server workloads. A slow server can remain busy while a faster server becomes idle. I built LoadFlow to understand how traffic distribution changes with server capacity, active requests and failure conditions, and to observe each routing decision in real time.
+
+The current implementation supports runtime switching between three routing strategies and automatic workload-aware **backend selection**. Autonomous selection of the best routing algorithm from telemetry is a future direction, not an implemented feature.
+
+## Routing behavior — visual comparison
+
+![Illustrative comparison of routing algorithms](docs/readme/routing-comparison.svg)
+
+For healthy backends weighted 5:2:1, Smooth Weighted Round Robin targets shares of 62.5%, 25% and 12.5%. Least Connections instead minimizes active requests divided by weight. In the example above, B is selected even though it has six active requests: its normalized load is 1.5, below A's 4.0 and C's 3.0. These are calculated examples, not load-test results.
+
+---
+
 ## Project Overview
 
 LoadFlow contains:
@@ -356,12 +370,11 @@ docker run --rm hello-world
 ## Clone and Open the Project
 
 ```bash
-git clone <repository-url>
-cd load-balancer
+git clone https://github.com/SachinRamasamy-cloud/loadbalancer.git
+cd loadbalancer
 code .
 ```
 
-Replace `<repository-url>` with the repository URL.
 
 ---
 
@@ -511,7 +524,7 @@ done
 Load the backend environment:
 
 ```bash
-cd ~/projects/load-balancer
+cd /path/to/loadbalancer
 set -a
 source backend/.env
 set +a
@@ -598,7 +611,7 @@ done
 Concurrent traffic:
 
 ```bash
-time seq 1 1000 | xargs -n1 -P50 \
+time seq 1 1000 | xargs -I{} -P50 \
   curl -s -o /dev/null \
   http://localhost:8080/api/demo
 ```
@@ -610,7 +623,7 @@ Concurrent traffic is required to validate Least Connections correctly.
 Count response codes:
 
 ```bash
-seq 1 1000 | xargs -n1 -P50 \
+seq 1 1000 | xargs -I{} -P50 \
   curl -s -o /dev/null -w "%{http_code}\n" \
   http://localhost:8080/api/demo \
   | sort | uniq -c
@@ -690,7 +703,7 @@ Database persistence runs outside the main routing path so telemetry failures do
 Recreating a container does not always rebuild its image.
 
 ```bash
-cd ~/projects/load-balancer
+cd /path/to/loadbalancer
 
 docker compose build --no-cache load-balancer
 docker compose up -d --force-recreate load-balancer
@@ -791,6 +804,18 @@ npm start
 - Telemetry persistence should not block the main request path.
 - High-volume visualizations require bounded queues and event sampling.
 - Keep Docker Compose, environment variables, Supabase constraints, and algorithm identifiers synchronized.
+
+---
+
+## Validation and current scope
+
+| Evidence | What it covers |
+|---|---|
+| [Algorithm tests](backend/tests/test_algorithms.py) | Stable ordering, weighted distribution, capacity-aware least connections, rotating ties, invalid weights and atomic reservation |
+| [Development testing guide](docs/development/testing.md) | API smoke checks and concurrent traffic generation |
+| [Architecture documentation](docs/architecture/README.md) | Request flow, system context and design decisions |
+
+The repository includes executable tests and simulation tools. No fresh load benchmark or production throughput claim is made by this README update. Multi-replica shared routing state and production qualification remain separate work.
 
 ---
 
